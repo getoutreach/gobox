@@ -251,11 +251,13 @@ func refreshCredsViaOktaAWSCLI(
 			return errors.Wrap(err, "could not determine okta-aws-cli version")
 		}
 		if !isCLIVersion1 {
-			args = append(args, "--aws-iam-idp", b.AWS.DefaultIAMIdPARN)
+			// Okta rejects the default Linux and Windows user agent with an
+			// "assurance requirements" error, so send the short one.
+			args = append(args, "--aws-iam-idp", b.AWS.DefaultIAMIdPARN, "--short-user-agent")
 		}
 		args = append(args, "--format", string(credentialProviderFormat(isCLIVersion1)))
 	} else {
-		args = append(args, "--write-aws-credentials", "--expiry-aws-variables")
+		args = append(args, "--write-aws-credentials", "--expiry-aws-variables", "--short-user-agent")
 	}
 
 	if acopts.Debug {
