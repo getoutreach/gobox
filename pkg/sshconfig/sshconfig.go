@@ -26,6 +26,7 @@ func Get(ctx context.Context, host, field string) (string, error) {
 	}
 	sshArgs = append(sshArgs, "-G", host)
 
+	//nolint:gosec // Why: fixed binary; args are passed directly to ssh, not through a shell
 	b, err := exec.CommandContext(ctx, "ssh", sshArgs...).CombinedOutput()
 	if err != nil {
 		return "", errors.Wrapf(err, "failed to exec ssh: %s", string(b))

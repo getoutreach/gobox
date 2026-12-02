@@ -19,7 +19,7 @@ import (
 	"fmt"
 )
 
-type StatusCode int //nolint:recvcheck // Why: changing receivers of an exported type breaks public API
+type StatusCode int
 
 // Notes:
 //  1. DO NOT EXTEND THIS LIST WITHOUT VERY CAREFUL CONSIDERATION.  Please read the package description at the top

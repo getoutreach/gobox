@@ -326,7 +326,7 @@ func getLatestSatisfyingConstraint(versions map[string][]Version, c *Criteria) (
 		// extract allowed channels from the constraint if there is one
 		exampleVer := oprStripRegex.ReplaceAllString(constraintStr, "$1")
 		if exampleVerSem, err := semver.NewVersion(exampleVer); err == nil {
-			channel := strings.Split(exampleVerSem.Prerelease(), ".")[0]
+			channel, _, _ := strings.Cut(exampleVerSem.Prerelease(), ".")
 
 			if channel != "" {
 				if !slices.Contains(allowedChannels, channel) {

@@ -89,8 +89,7 @@ func resolveTests(suite TestSuite) []testing.InternalTest {
 	finder := reflect.TypeOf(suite)
 	re := regexp.MustCompile("^Test")
 
-	for i := range finder.NumMethod() {
-		method := finder.Method(i)
+	for method := range finder.Methods() {
 		if ok := re.MatchString(method.Name); !ok {
 			continue
 		}

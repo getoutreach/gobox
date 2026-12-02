@@ -58,6 +58,11 @@ var latencyBuckets = []float64{ //nolint:gochecknoglobals // Why: shared by all 
 	.005, .01, .025, .05, .1, .25, .5, 1, 2.5, 5, 10, 15, 20, 30, 45, 60, // same as prometheus.DefBuckets, plus tail buckets
 }
 
+// callLatencyLabels returns the label names shared by all latency histograms below.
+func callLatencyLabels() []string {
+	return []string{"target", "call", "statuscode", "statuscategory", "kind"}
+}
+
 // httpCallLatency registers the http_request_handled metric for reporting latency of
 // HTTP requests, in seconds.
 var httpCallLatency = promauto.NewHistogramVec( //nolint:gochecknoglobals // Why: cleaner to use everywhere
@@ -66,7 +71,7 @@ var httpCallLatency = promauto.NewHistogramVec( //nolint:gochecknoglobals // Why
 		Help:    "The latency of the HTTP request, in seconds",
 		Buckets: latencyBuckets,
 	},
-	[]string{"target", "call", "statuscode", "statuscategory", "kind"}, // Labels
+	callLatencyLabels(),
 )
 
 // ReportHTTPLatency reports the http_request_handled metric for a request.
@@ -97,7 +102,7 @@ var grpcCallLatency = promauto.NewHistogramVec( //nolint:gochecknoglobals // Why
 		Help:    "The latency of the gRPC request, in seconds",
 		Buckets: latencyBuckets,
 	},
-	[]string{"target", "call", "statuscode", "statuscategory", "kind"}, // Labels
+	callLatencyLabels(),
 )
 
 // ReportGRPCLatency reports the grpc_request_handled metric for a request.
@@ -128,7 +133,7 @@ var outboundCallLatency = promauto.NewHistogramVec( //nolint:gochecknoglobals //
 		Help:    "The latency of the outbound request, in seconds",
 		Buckets: latencyBuckets,
 	},
-	[]string{"target", "call", "statuscode", "statuscategory", "kind"}, // Labels
+	callLatencyLabels(),
 )
 
 // ReportOutboundLatency reports the outbound_call_seconds metric for a request.

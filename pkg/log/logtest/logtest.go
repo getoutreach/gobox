@@ -15,6 +15,7 @@ package logtest
 import (
 	"encoding/json"
 	"io"
+	"slices"
 	"sync"
 	"testing"
 
@@ -60,7 +61,7 @@ func (l *LogRecorder) Close() {
 func (l *LogRecorder) Entries() []log.F {
 	l.Lock()
 	defer l.Unlock()
-	return l.entries[:len(l.entries):len(l.entries)]
+	return slices.Clip(l.entries)
 }
 
 // Map uses the given arguments `MarshalLog` function to serialize it
