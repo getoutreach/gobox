@@ -245,11 +245,19 @@ func refreshCredsViaOktaAWSCLI(
 		args = append(args, "--aws-iam-role", copts.Role)
 	}
 
+	if acopts.DryRun && !useCredentialProviderOutput {
+		// The lookup above is skipped in this case, so check quietly to keep
+		// dry run working when okta-aws-cli is not installed.
+		_, lookErr := exec.LookPath("okta-aws-cli")
+		cliExists = lookErr == nil
+	}
+
+	isCLIVersion1, err := isOktaAwsCliVersion1(ctx, cliExists)
+	if err != nil {
+		return errors.Wrap(err, "could not determine okta-aws-cli version")
+	}
+
 	if useCredentialProviderOutput {
-		isCLIVersion1, err := isOktaAwsCliVersion1(ctx, cliExists)
-		if err != nil {
-			return errors.Wrap(err, "could not determine okta-aws-cli version")
-		}
 		if !isCLIVersion1 {
 			// Okta rejects the default Linux and Windows user agent with an
 			// "assurance requirements" error, so send the short one.
@@ -257,7 +265,10 @@ func refreshCredsViaOktaAWSCLI(
 		}
 		args = append(args, "--format", string(credentialProviderFormat(isCLIVersion1)))
 	} else {
-		args = append(args, "--write-aws-credentials", "--expiry-aws-variables", "--short-user-agent")
+		args = append(args, "--write-aws-credentials", "--expiry-aws-variables")
+		if !isCLIVersion1 {
+			args = append(args, "--short-user-agent")
+		}
 	}
 
 	if acopts.Debug {
