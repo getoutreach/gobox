@@ -54,8 +54,6 @@ If you need more context, you can find more information in `docs/` directory.
 | Description | Purpose | Reference |
 |----|----|----|
 | Stencil commands | `stencil` code generation usage guide and commands list | [docs/agents/stencil-commands.md](./docs/agents/stencil-commands.md) |
-| Idiomatic Go practices | [webpage](https://dmitri.shuralyov.com/idiomatic-go) |
-| Effective Go | [webpage](https://go.dev/doc/effective_go) |
 <!-- <<Stencil::Block(referencesTableCustom)>> -->
 
 <!-- <</Stencil::Block>> -->

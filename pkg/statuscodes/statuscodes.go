@@ -77,7 +77,7 @@ const (
 	DeadlineExceeded StatusCode = 804
 )
 
-//go:generate ../../scripts/shell-wrapper.sh mise.sh exec go:golang.org/x/tools/cmd/stringer@v0.42.0 -- stringer -type=StatusCode
+//go:generate ../../scripts/shell-wrapper.sh mise.sh exec go:golang.org/x/tools/cmd/stringer@v0.49.0 -- stringer -type=StatusCode
 
 // StatusCategory maps directly into StatusCategories by the numeric range of the status code.  See StatusCode comments
 // for more details.
@@ -89,7 +89,7 @@ const (
 	CategoryServerError StatusCategory = 3
 )
 
-//go:generate ../../scripts/shell-wrapper.sh mise.sh exec go:golang.org/x/tools/cmd/stringer@v0.42.0 -- stringer -type=StatusCategory
+//go:generate ../../scripts/shell-wrapper.sh mise.sh exec go:golang.org/x/tools/cmd/stringer@v0.49.0 -- stringer -type=StatusCategory
 
 func (re StatusCode) Category() StatusCategory {
 	if re >= 600 && re <= 699 {
