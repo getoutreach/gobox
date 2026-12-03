@@ -169,8 +169,7 @@ func TestPoolWithZeroBuffer(t *testing.T) {
 		p.Schedule(ctx, async.Func(func(ctx context.Context) error {
 			defer wg.Done()
 			if err := ctx.Err(); err != nil { // return immediately if ctx is closed
-				var lee orerr.LimitExceededError
-				if errors.As(err, &lee) {
+				if _, ok := errors.AsType[orerr.LimitExceededError](err); ok {
 					atomic.AddInt32(&rejected, 1)
 					return nil
 				}

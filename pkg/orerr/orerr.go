@@ -201,8 +201,7 @@ func (e *withMetaError) Unwrap() error {
 
 // ExtractErrorMetadata returns any embedded grpc metadata in.
 func ExtractErrorMetadata(err error) map[string]string {
-	var m *withMetaError
-	if errors.As(err, &m) {
+	if m, ok := errors.AsType[*withMetaError](err); ok {
 		return m.meta
 	}
 

@@ -103,8 +103,7 @@ func getCallerInfoFromPC(pc uintptr) (CallerInfo, error) {
 		Package:  parsePackageName(frame.Function),
 		Function: frame.Function,
 		File:     frame.File,
-		//nolint:gosec // Why: frame data is internal, line number is always > 0
-		LineNum: uint(frame.Line),
+		LineNum:  uint(frame.Line),
 	}
 
 	// Attempt to back-calc module name by searching through deps

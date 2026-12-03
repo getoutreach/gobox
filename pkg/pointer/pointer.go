@@ -12,15 +12,17 @@
 package pointer
 
 // ToPtr returns a pointer to {object} of type *T.
+//
+//go:fix inline
 func ToPtr[T any](object T) *T {
-	return &object
+	return new(object)
 }
 
 // ToSlicePtr returns a slice of pointers of type *T pointing to each element of {objects}.
 func ToSlicePtr[T any](objects []T) []*T {
 	ptrObj := make([]*T, 0, len(objects))
 	for _, o := range objects {
-		ptrObj = append(ptrObj, ToPtr(o))
+		ptrObj = append(ptrObj, new(o))
 	}
 	return ptrObj
 }
@@ -29,7 +31,7 @@ func ToSlicePtr[T any](objects []T) []*T {
 func ToMapPtr[K comparable, T any](objectMap map[K]T) map[K]*T {
 	ptrObj := make(map[K]*T, len(objectMap))
 	for k, o := range objectMap {
-		ptrObj[k] = ToPtr(o)
+		ptrObj[k] = new(o)
 	}
 	return ptrObj
 }

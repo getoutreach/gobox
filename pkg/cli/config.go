@@ -133,16 +133,14 @@ func overrideConfigLoaders(conf *Config) {
 				}
 			default:
 				traceConfig = &trace.Config{
-					Otel: trace.Otel{
-						Enabled:  true,
-						Endpoint: "api.honeycomb.io",
-						APIKey: cfg.Secret{
-							Path: "APIKey",
-						},
-						Debug:         conf.Telemetry.Otel.Debug,
-						Dataset:       conf.Telemetry.Otel.Dataset,
-						SamplePercent: 100,
+					Enabled:  true,
+					Endpoint: "api.honeycomb.io",
+					APIKey: cfg.Secret{
+						Path: "APIKey",
 					},
+					Debug:         conf.Telemetry.Otel.Debug,
+					Dataset:       conf.Telemetry.Otel.Dataset,
+					SamplePercent: 100,
 				}
 			}
 

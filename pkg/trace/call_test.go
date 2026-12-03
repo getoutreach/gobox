@@ -327,15 +327,15 @@ func TestReportLatencyMetrics(t *testing.T) {
 
 	assert.Check(t, cmp.Equal(metric.GetHistogram().GetSampleCount(), uint64(1)))
 	assert.Check(t, cmp.Equal(metric.GetHistogram().GetBucket(), []*dto.Bucket{
-		{CumulativeCount: proto.Uint64(1), UpperBound: proto.Float64(0.005)},
-		{CumulativeCount: proto.Uint64(1), UpperBound: proto.Float64(0.01)},
-		{CumulativeCount: proto.Uint64(1), UpperBound: proto.Float64(0.025)},
-		{CumulativeCount: proto.Uint64(1), UpperBound: proto.Float64(0.05)},
-		{CumulativeCount: proto.Uint64(1), UpperBound: proto.Float64(0.1)},
-		{CumulativeCount: proto.Uint64(1), UpperBound: proto.Float64(0.25)},
-		{CumulativeCount: proto.Uint64(1), UpperBound: proto.Float64(0.5)},
+		{CumulativeCount: proto.Uint64(1), UpperBound: new(0.005)},
+		{CumulativeCount: proto.Uint64(1), UpperBound: new(0.01)},
+		{CumulativeCount: proto.Uint64(1), UpperBound: new(0.025)},
+		{CumulativeCount: proto.Uint64(1), UpperBound: new(0.05)},
+		{CumulativeCount: proto.Uint64(1), UpperBound: new(0.1)},
+		{CumulativeCount: proto.Uint64(1), UpperBound: new(0.25)},
+		{CumulativeCount: proto.Uint64(1), UpperBound: new(0.5)},
 		{CumulativeCount: proto.Uint64(1), UpperBound: proto.Float64(1)},
-		{CumulativeCount: proto.Uint64(1), UpperBound: proto.Float64(2.5)},
+		{CumulativeCount: proto.Uint64(1), UpperBound: new(2.5)},
 		{CumulativeCount: proto.Uint64(1), UpperBound: proto.Float64(5)},
 		{CumulativeCount: proto.Uint64(1), UpperBound: proto.Float64(10)},
 		{CumulativeCount: proto.Uint64(1), UpperBound: proto.Float64(15)},
@@ -346,11 +346,11 @@ func TestReportLatencyMetrics(t *testing.T) {
 	}, protocmp.Transform()))
 
 	assert.Check(t, cmp.Equal(metric.GetLabel(), []*dto.LabelPair{
-		{Name: proto.String("call"), Value: proto.String("test")},
-		{Name: proto.String("kind"), Value: proto.String("internal")},
-		{Name: proto.String("statuscategory"), Value: proto.String("CategoryOK")},
-		{Name: proto.String("statuscode"), Value: proto.String("OK")},
-		{Name: proto.String("target"), Value: proto.String("gobox")},
+		{Name: new("call"), Value: new("test")},
+		{Name: new("kind"), Value: new("internal")},
+		{Name: new("statuscategory"), Value: new("CategoryOK")},
+		{Name: new("statuscode"), Value: new("OK")},
+		{Name: new("target"), Value: new("gobox")},
 	}, protocmp.Transform()))
 }
 

@@ -42,32 +42,28 @@ func NewErrorStatus(errToWrap error, errCode statuscodes.StatusCode) error {
 }
 
 func IsErrorStatusCode(err error, code statuscodes.StatusCode) bool {
-	var scw *StatusCodeWrapper
-	if errors.As(err, &scw) {
+	if scw, ok := errors.AsType[*StatusCodeWrapper](err); ok {
 		return scw.code == code
 	}
 	return false
 }
 
 func IsErrorStatusCategory(err error, category statuscodes.StatusCategory) bool {
-	var scw *StatusCodeWrapper
-	if errors.As(err, &scw) {
+	if scw, ok := errors.AsType[*StatusCodeWrapper](err); ok {
 		return scw.StatusCategory() == category
 	}
 	return false
 }
 
 func ExtractErrorStatusCode(err error) statuscodes.StatusCode {
-	var scw *StatusCodeWrapper
-	if errors.As(err, &scw) {
+	if scw, ok := errors.AsType[*StatusCodeWrapper](err); ok {
 		return scw.StatusCode()
 	}
 	return statuscodes.InternalServerError
 }
 
 func ExtractErrorStatusCategory(err error) statuscodes.StatusCategory {
-	var scw *StatusCodeWrapper
-	if errors.As(err, &scw) {
+	if scw, ok := errors.AsType[*StatusCodeWrapper](err); ok {
 		return scw.StatusCategory()
 	}
 	return statuscodes.CategoryServerError

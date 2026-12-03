@@ -76,6 +76,7 @@ func (u *updater) hookIntoCLIV2() {
 
 		u.log.Infof("%s has been updated, re-running automatically", u.app.Name)
 
+		//nolint:gosec // Why: intentionally re-execs our own just-updated binary with the original args
 		if err := syscall.Exec(binPath, os.Args, os.Environ()); err != nil {
 			return cliV2.Exit("failed to re-run binary, please re-run your command manually", 1)
 		}

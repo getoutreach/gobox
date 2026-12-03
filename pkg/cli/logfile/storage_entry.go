@@ -28,7 +28,7 @@ const (
 )
 
 // Entry is an entry in the log file.
-type Entry struct { //nolint:recvcheck // Why: changing receivers of an exported type breaks public API
+type Entry struct {
 	f *Frame
 	m *Metadata
 	t *Trace
@@ -58,9 +58,7 @@ func NewEntryFromTrace(t *Trace) Entry {
 // NewFrameEntry creates a new frame entry.
 func NewFrameEntry(delay time.Duration, b []byte) Entry {
 	return NewEntryFromFrame(&Frame{
-		EntryMetadata: EntryMetadata{
-			Type: EntryTypeFrame,
-		},
+		Type:  EntryTypeFrame,
 		Delay: delay,
 		Bytes: b,
 	})
@@ -69,9 +67,7 @@ func NewFrameEntry(delay time.Duration, b []byte) Entry {
 // NewMetadataEntry creates a new metadata entry.
 func NewMetadataEntry(startedAt time.Time, width, height int, command string, args []string) Entry {
 	return NewEntryFromMetadata(&Metadata{
-		EntryMetadata: EntryMetadata{
-			Type: EntryTypeMetadata,
-		},
+		Type:         EntryTypeMetadata,
 		Version:      MetadataVersion,
 		FrameVersion: FrameVersion,
 		StartedAt:    startedAt,
@@ -85,9 +81,7 @@ func NewMetadataEntry(startedAt time.Time, width, height int, command string, ar
 // NewTraceEntry creates a new trace entry.
 func NewTraceEntry(spans []*Span) Entry {
 	return NewEntryFromTrace(&Trace{
-		EntryMetadata: EntryMetadata{
-			Type: EntryTypeTrace,
-		},
+		Type:  EntryTypeTrace,
 		Spans: spans,
 	})
 }

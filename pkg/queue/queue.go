@@ -116,7 +116,6 @@ func NewPriorityQueue(opts ...PriorityQueueOption) *PriorityQueue {
 func (q *PriorityQueue) Push(data any, priority int64) (*PriorityQueueItem, error) {
 	q.lock.Lock()
 	defer q.lock.Unlock()
-	//nolint: gosec // Why: The length of a queue should never be negative.
 	if uint(q.queue.Len()) >= q.capacity {
 		return nil, errors.New("queue is full")
 	}

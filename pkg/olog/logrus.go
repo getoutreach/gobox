@@ -193,8 +193,8 @@ func escapeStringForOutput(str string, escapeQuotes bool) string {
 				switch {
 				case r < ' ':
 					bb.WriteString(`\x`)
-					bb.WriteByte(lowerhex[byte(r)>>4])
-					bb.WriteByte(lowerhex[byte(r)&0xF])
+					bb.WriteByte(lowerhex[r>>4])
+					bb.WriteByte(lowerhex[r&0xF])
 				case !utf8.ValidRune(r):
 					r = 0xFFFD
 					fallthrough
@@ -236,7 +236,7 @@ func needsQuoting(s string) bool {
 }
 
 //nolint:gochecknoglobals // Why: read-only lookup table computed once
-var needsQuotingSet = (func() [utf8.RuneSelf]bool {
+var needsQuotingSet = func() [utf8.RuneSelf]bool {
 	set := [utf8.RuneSelf]bool{
 		'"': true,
 		'=': true,
@@ -248,7 +248,7 @@ var needsQuotingSet = (func() [utf8.RuneSelf]bool {
 		}
 	}
 	return set
-})()
+}()
 
 func writeSpace(w io.Writer, first bool) {
 	if !first {

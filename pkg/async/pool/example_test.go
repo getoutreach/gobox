@@ -48,7 +48,7 @@ func ExamplePool() {
 					return ctx.Err()
 				}
 				time.Sleep(sleepFor)
-				batchN := (time.Since(now) / (sleepFor))
+				batchN := (time.Since(now) / sleepFor)
 				output <- fmt.Sprintf("task_%d_%d", batchN, i)
 				// returned error is logged but not returned by Schedule function
 				return nil
