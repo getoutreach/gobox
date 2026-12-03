@@ -103,6 +103,9 @@ linters:
     goconst:
       min-len: 3
       min-occurrences: 3
+      exclude-types:
+        - Call
+        - CompositeLit
     gocritic:
       disabled-checks:
         - whyNoLint # Doesn't seem to work properly
