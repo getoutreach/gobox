@@ -45,20 +45,14 @@ func (g *GlobalTags) MarshalLog(addField func(key string, v any)) {
 type Otel struct {
 	// Enabled determines whether to turn on tracing
 	Enabled bool `yaml:"Enabled"`
-	// Endpoint for the tracing backend
-	Endpoint string `yaml:"Endpoint"`
 	// CollectorEndpoint endpoint for the opentelemetry collector for tracing
 	CollectorEndpoint string `yaml:"CollectorEndpoint"`
-	// Dataset the honeycomb grouping of traces
-	Dataset string `yaml:"Dataset"`
 	// SamplePercent the rate at which to sample
 	SamplePercent float64 `yaml:"SamplePercent"`
 	// Debug allows printing debug statements for traces
 	Debug bool `yaml:"Debug"`
 	// Stdout also outputs traces to stdout
 	Stdout bool `yaml:"Stdout"`
-	// APIKey used for authentication with the backend at Endpoint
-	APIKey cfg.Secret `yaml:"APIKey"`
 }
 
 // LogFile is the configuration for log file based tracing.

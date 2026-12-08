@@ -52,7 +52,7 @@
 // overrides.  The suggested mechanism is to add the override as part
 // of the individual `Load()` method on the struct.  At some point, we
 // will add code generators for config (based on struct tags such as
-// `env:OUTREACH_HONEYCOMB_KEY` or some such mechanism) and the
+// `env:OUTREACH_API_KEY` or some such mechanism) and the
 // `Load()` methods will be automatically generated with the specified
 // overrides.
 //

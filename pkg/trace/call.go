@@ -223,11 +223,11 @@ type traceInfo struct {
 }
 
 func (c traceInfo) MarshalLog(addField func(field string, value any)) {
-	addField("honeycomb.trace_id", ID(c))
-	addField("honeycomb.parent_id", parentID(c))
-	addField("honeycomb.span_id", SpanID(c))
+	addField("trace.trace_id", ID(c))
+	addField("trace.parent_id", parentID(c))
+	addField("trace.span_id", SpanID(c))
 	if exported := IsExported(c); exported {
-		addField("honeycomb.trace_exported", exported)
+		addField("trace.trace_exported", exported)
 	}
 }
 
