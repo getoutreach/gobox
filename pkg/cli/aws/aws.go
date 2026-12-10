@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -236,7 +237,7 @@ func refreshCredsViaOktaAWSCLI(
 		return errors.Wrap(err, "could not determine okta-aws-cli version")
 	}
 
-	args := oktaAWSCLIArgs(b, copts, acopts, isCLIVersion1)
+	args := oktaAWSCLIArgs(b, copts, acopts, isCLIVersion1, runtime.GOOS)
 
 	if acopts.DryRun {
 		copts.Log.Infof("Dry Run: okta-aws-cli %s", strings.Join(args, " "))
@@ -259,12 +260,14 @@ func (a *AuthorizeCredentialsOptions) usesCredentialProviderOutput() bool {
 
 // oktaAWSCLIArgs returns the okta-aws-cli arguments that refresh the AWS
 // credentials. isCLIVersion1 is true if the installed okta-aws-cli is
-// major version 1.
+// major version 1. goos is the operating system of the current process, as
+// a runtime.GOOS value.
 func oktaAWSCLIArgs(
 	b *box.Config,
 	copts *CredentialOptions,
 	acopts *AuthorizeCredentialsOptions,
 	isCLIVersion1 bool,
+	goos string,
 ) []string {
 	args := []string{
 		"--open-browser",
@@ -289,16 +292,18 @@ func oktaAWSCLIArgs(
 
 	if acopts.usesCredentialProviderOutput() {
 		if !isCLIVersion1 {
-			// Okta rejects the default Linux and Windows user agent with an
-			// "assurance requirements" error, so send the short one.
-			args = append(args, "--aws-iam-idp", b.AWS.DefaultIAMIdPARN, "--short-user-agent")
+			args = append(args, "--aws-iam-idp", b.AWS.DefaultIAMIdPARN)
 		}
 		args = append(args, "--format", string(credentialProviderFormat(isCLIVersion1)))
 	} else {
 		args = append(args, "--write-aws-credentials", "--expiry-aws-variables")
-		if !isCLIVersion1 {
-			args = append(args, "--short-user-agent")
-		}
+	}
+
+	// Okta rejects the default user agent on Linux and Windows with an
+	// "assurance requirements" error, so send the short one there. The flag
+	// was added in okta-aws-cli 2.4.0. Skip it for v1.
+	if !isCLIVersion1 && (goos == "linux" || goos == "windows") {
+		args = append(args, "--short-user-agent")
 	}
 
 	if acopts.Debug {

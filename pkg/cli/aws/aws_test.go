@@ -123,6 +123,7 @@ x_security_token_expires = 2006-01-02T15:04:05+07:00`,
 func Test_oktaAWSCLIArgs(t *testing.T) {
 	tests := []struct {
 		name          string
+		goos          string
 		output        CredentialsOutput
 		isCLIVersion1 bool
 		want          []string
@@ -130,6 +131,7 @@ func Test_oktaAWSCLIArgs(t *testing.T) {
 	}{
 		{
 			name: "write credentials",
+			goos: "linux",
 			want: []string{
 				"--write-aws-credentials", "--expiry-aws-variables", "--short-user-agent",
 				"--profile default", "--aws-iam-role arn:aws:iam::123456789012:role/test",
@@ -137,13 +139,32 @@ func Test_oktaAWSCLIArgs(t *testing.T) {
 			notWant: []string{"--format", "--aws-iam-idp"},
 		},
 		{
+			name: "write credentials on windows",
+			goos: "windows",
+			want: []string{"--write-aws-credentials", "--short-user-agent"},
+		},
+		{
+			name:    "write credentials on darwin",
+			goos:    "darwin",
+			want:    []string{"--write-aws-credentials"},
+			notWant: []string{"--short-user-agent"},
+		},
+		{
+			name:    "write credentials on freebsd",
+			goos:    "freebsd",
+			want:    []string{"--write-aws-credentials"},
+			notWant: []string{"--short-user-agent"},
+		},
+		{
 			name:          "write credentials with okta-aws-cli v1",
+			goos:          "linux",
 			isCLIVersion1: true,
 			want:          []string{"--write-aws-credentials", "--expiry-aws-variables"},
 			notWant:       []string{"--short-user-agent", "--format", "--aws-iam-idp"},
 		},
 		{
 			name:   "credential provider",
+			goos:   "linux",
 			output: OutputCredentialProvider,
 			want: []string{
 				"--format process-credentials", "--short-user-agent",
@@ -152,7 +173,15 @@ func Test_oktaAWSCLIArgs(t *testing.T) {
 			notWant: []string{"--write-aws-credentials", "--expiry-aws-variables"},
 		},
 		{
+			name:    "credential provider on darwin",
+			goos:    "darwin",
+			output:  OutputCredentialProvider,
+			want:    []string{"--format process-credentials"},
+			notWant: []string{"--short-user-agent"},
+		},
+		{
 			name:          "credential provider with okta-aws-cli v1",
+			goos:          "linux",
 			output:        OutputCredentialProviderV1,
 			isCLIVersion1: true,
 			want:          []string{"--format credential-provider"},
@@ -167,7 +196,7 @@ func Test_oktaAWSCLIArgs(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			acopts := &AuthorizeCredentialsOptions{Output: tt.output}
 
-			args := strings.Join(oktaAWSCLIArgs(b, copts, acopts, tt.isCLIVersion1), " ")
+			args := strings.Join(oktaAWSCLIArgs(b, copts, acopts, tt.isCLIVersion1, tt.goos), " ")
 			for _, want := range tt.want {
 				assert.Assert(t, cmp.Contains(args, want))
 			}
@@ -206,7 +235,6 @@ func Test_refreshCredsViaOktaAWSCLI(t *testing.T) {
 		assert.Assert(t, cmp.Contains(msg, "--aws-iam-role "))
 		assert.Assert(t, cmp.Contains(msg, "--write-aws-credentials"))
 		assert.Assert(t, cmp.Contains(msg, "--expiry-aws-variables"))
-		assert.Assert(t, cmp.Contains(msg, "--short-user-agent"))
 		assert.Assert(t, cmp.Contains(msg, "--org-domain example.okta.com"))
 		assert.Assert(t, cmp.Contains(msg, "--oidc-client-id 0oExample"))
 		assert.Assert(t, cmp.Contains(msg, "--aws-acct-fed-app-id 0oFedExample"))
@@ -290,7 +318,6 @@ func Test_refreshCredsViaOktaAWSCLI(t *testing.T) {
 		assert.Assert(t, !strings.Contains(msg, "--write-aws-credentials"))
 		assert.Assert(t, !strings.Contains(msg, "--expiry-aws-variables"))
 		assert.Assert(t, cmp.Contains(msg, "--format process-credentials"))
-		assert.Assert(t, cmp.Contains(msg, "--short-user-agent"))
 		assert.Assert(t, cmp.Contains(msg, "--aws-iam-idp arn:aws:iam::123456789012:saml-provider/okta"))
 	})
 
