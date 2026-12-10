@@ -120,6 +120,64 @@ x_security_token_expires = 2006-01-02T15:04:05+07:00`,
 	}
 }
 
+func Test_oktaAWSCLIArgs(t *testing.T) {
+	tests := []struct {
+		name          string
+		output        CredentialsOutput
+		isCLIVersion1 bool
+		want          []string
+		notWant       []string
+	}{
+		{
+			name: "write credentials",
+			want: []string{
+				"--write-aws-credentials", "--expiry-aws-variables", "--short-user-agent",
+				"--profile default", "--aws-iam-role arn:aws:iam::123456789012:role/test",
+			},
+			notWant: []string{"--format", "--aws-iam-idp"},
+		},
+		{
+			name:          "write credentials with okta-aws-cli v1",
+			isCLIVersion1: true,
+			want:          []string{"--write-aws-credentials", "--expiry-aws-variables"},
+			notWant:       []string{"--short-user-agent", "--format", "--aws-iam-idp"},
+		},
+		{
+			name:   "credential provider",
+			output: OutputCredentialProvider,
+			want: []string{
+				"--format process-credentials", "--short-user-agent",
+				"--aws-iam-idp arn:aws:iam::123456789012:saml-provider/okta",
+			},
+			notWant: []string{"--write-aws-credentials", "--expiry-aws-variables"},
+		},
+		{
+			name:          "credential provider with okta-aws-cli v1",
+			output:        OutputCredentialProviderV1,
+			isCLIVersion1: true,
+			want:          []string{"--format credential-provider"},
+			notWant:       []string{"--short-user-agent", "--aws-iam-idp", "--write-aws-credentials"},
+		},
+	}
+
+	b := &box.Config{AWS: box.AWSConfig{DefaultIAMIdPARN: "arn:aws:iam::123456789012:saml-provider/okta"}}
+	copts := &CredentialOptions{Profile: "default", Role: "arn:aws:iam::123456789012:role/test"}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			acopts := &AuthorizeCredentialsOptions{Output: tt.output}
+
+			args := strings.Join(oktaAWSCLIArgs(b, copts, acopts, tt.isCLIVersion1), " ")
+			for _, want := range tt.want {
+				assert.Assert(t, cmp.Contains(args, want))
+			}
+			for _, notWant := range tt.notWant {
+				assert.Assert(t, !strings.Contains(args, notWant), "unexpected %q in %q", notWant, args)
+			}
+		})
+	}
+}
+
 func Test_refreshCredsViaOktaAWSCLI(t *testing.T) {
 	t.Run("defaults", func(t *testing.T) {
 		log, hook := logtest.NewNullLogger()
