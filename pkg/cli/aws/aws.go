@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -68,6 +69,9 @@ func (c *CredentialOptions) chooseRoleInteractively() bool {
 
 // vRE is the regular expression used to determine the okta-aws-cli
 // version being executed.
+// hostOS is the operating system okta-aws-cli runs on.
+var hostOS = runtime.GOOS
+
 var vRE = regexp.MustCompile(`okta-aws-cli version (\d+)`)
 
 type CredentialsOutput string
@@ -257,18 +261,22 @@ func refreshCredsViaOktaAWSCLI(
 		return errors.Wrap(err, "could not determine okta-aws-cli version")
 	}
 
+	// Okta rejects the default Linux and Windows user agent with an
+	// "assurance requirements" error, so send the short one there. macOS
+	// must keep the default: Okta rejects the short one, which names no OS.
+	useShortUserAgent := !isCLIVersion1 && hostOS != "darwin"
+
 	if useCredentialProviderOutput {
 		if !isCLIVersion1 {
-			// Okta rejects the default Linux and Windows user agent with an
-			// "assurance requirements" error, so send the short one.
-			args = append(args, "--aws-iam-idp", b.AWS.DefaultIAMIdPARN, "--short-user-agent")
+			args = append(args, "--aws-iam-idp", b.AWS.DefaultIAMIdPARN)
 		}
 		args = append(args, "--format", string(credentialProviderFormat(isCLIVersion1)))
 	} else {
 		args = append(args, "--write-aws-credentials", "--expiry-aws-variables")
-		if !isCLIVersion1 {
-			args = append(args, "--short-user-agent")
-		}
+	}
+
+	if useShortUserAgent {
+		args = append(args, "--short-user-agent")
 	}
 
 	if acopts.Debug {

@@ -148,7 +148,6 @@ func Test_refreshCredsViaOktaAWSCLI(t *testing.T) {
 		assert.Assert(t, cmp.Contains(msg, "--aws-iam-role "))
 		assert.Assert(t, cmp.Contains(msg, "--write-aws-credentials"))
 		assert.Assert(t, cmp.Contains(msg, "--expiry-aws-variables"))
-		assert.Assert(t, cmp.Contains(msg, "--short-user-agent"))
 		assert.Assert(t, cmp.Contains(msg, "--org-domain example.okta.com"))
 		assert.Assert(t, cmp.Contains(msg, "--oidc-client-id 0oExample"))
 		assert.Assert(t, cmp.Contains(msg, "--aws-acct-fed-app-id 0oFedExample"))
@@ -232,8 +231,41 @@ func Test_refreshCredsViaOktaAWSCLI(t *testing.T) {
 		assert.Assert(t, !strings.Contains(msg, "--write-aws-credentials"))
 		assert.Assert(t, !strings.Contains(msg, "--expiry-aws-variables"))
 		assert.Assert(t, cmp.Contains(msg, "--format process-credentials"))
-		assert.Assert(t, cmp.Contains(msg, "--short-user-agent"))
 		assert.Assert(t, cmp.Contains(msg, "--aws-iam-idp arn:aws:iam::123456789012:saml-provider/okta"))
+	})
+
+	t.Run("short user agent depends on OS", func(t *testing.T) {
+		for _, tc := range []struct {
+			goos   string
+			output CredentialsOutput
+			want   bool
+		}{
+			{goos: "darwin", want: false},
+			{goos: "darwin", output: OutputCredentialProvider, want: false},
+			{goos: "linux", want: true},
+			{goos: "linux", output: OutputCredentialProvider, want: true},
+			{goos: "windows", want: true},
+		} {
+			t.Run(fmt.Sprintf("%s %s", tc.goos, tc.output), func(t *testing.T) {
+				origGOOS := hostOS
+				hostOS = tc.goos
+				t.Cleanup(func() { hostOS = origGOOS })
+
+				log, hook := logtest.NewNullLogger()
+				copts := DefaultCredentialOptions()
+				copts.Log = log
+
+				acopts := &AuthorizeCredentialsOptions{
+					DryRun: true,
+					Output: tc.output,
+				}
+
+				err := refreshCredsViaOktaAWSCLI(t.Context(), copts, acopts, &box.Config{}, "")
+				assert.NilError(t, err)
+				msg := hook.LastEntry().Message
+				assert.Equal(t, strings.Contains(msg, "--short-user-agent"), tc.want, msg)
+			})
+		}
 	})
 
 	t.Run("debug", func(t *testing.T) {
