@@ -47,7 +47,7 @@ func testLookup(_ context.Context, filePath string) ([]byte, error) {
 // Usage:
 //
 //	func TestXYZ(t *testing.T) {
-//	     defer secretstest.Fake("/etc/.honeycomb_api_key", "SOME KEY")()
+//	     defer secretstest.Fake("/etc/.api_key", "SOME KEY")()
 //	     ... regular tests ..
 //	}
 func Fake(key, value string) func() {

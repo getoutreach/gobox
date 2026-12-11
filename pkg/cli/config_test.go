@@ -38,19 +38,14 @@ func TestOverrideConfigLoadersEnabledTelemetry(t *testing.T) {
 
 	overrideConfigLoaders(&Config{
 		Telemetry: TelemetryConfig{
-			Otel: TelemetryOtelConfig{Dataset: "test-dataset"},
+			Otel: TelemetryOtelConfig{},
 		},
 	})
 
 	var traceConfig trace.Config
 	assert.NilError(t, cfg.Load("trace.yaml", &traceConfig))
 	assert.DeepEqual(t, traceConfig, trace.Config{
-		Enabled:  true,
-		Endpoint: "api.honeycomb.io",
-		APIKey: cfg.Secret{
-			Path: "APIKey",
-		},
-		Dataset:       "test-dataset",
+		Enabled:       true,
 		SamplePercent: 100,
 	})
 }

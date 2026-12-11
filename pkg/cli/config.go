@@ -6,14 +6,12 @@
 package cli
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"strconv"
 
 	"github.com/getoutreach/gobox/pkg/cfg"
 	"github.com/getoutreach/gobox/pkg/cli/logfile"
-	"github.com/getoutreach/gobox/pkg/secrets"
 	"github.com/getoutreach/gobox/pkg/trace"
 	"github.com/pkg/errors"
 	"github.com/sirupsen/logrus"
@@ -35,12 +33,11 @@ type TelemetryConfig struct {
 	// UseDelibird, Otel, or a mounted trace.yaml.
 	//
 	// This framework normally overrides the mounted trace.yaml with a synthesized
-	// config that always enables OpenTelemetry tracing to Honeycomb using an API
-	// key compiled into the binary. CLIs that don't have a valid Honeycomb API key
-	// (for example, cron jobs built with stencil-golang) should set this instead of
-	// relying on trace.yaml, since that file is otherwise ignored here and setting
-	// `OpenTelemetry.Enabled: false` in it has no effect, producing continuous
-	// "unknown API key" export errors. Takes priority over UseDelibird.
+	// config that always enables OpenTelemetry tracing. CLIs that should not emit
+	// telemetry (for example, cron jobs built with stencil-golang) should set this
+	// instead of relying on trace.yaml, since that file is otherwise ignored here
+	// and setting `OpenTelemetry.Enabled: false` in it has no effect. Takes
+	// priority over UseDelibird.
 	Disabled bool
 
 	// UseDelibird enables the delibird integration, which logs all output to a
@@ -63,47 +60,13 @@ func (t TelemetryConfig) useDelibird() bool {
 
 // TelemetryOtelConfig is the configuration for telemetry when delibird is not in use.
 type TelemetryOtelConfig struct {
-	// HoneycombAPIKey is the honeycomb API key to use for telemetry.
-	HoneycombAPIKey cfg.SecretData
-
-	// Dataset is the dataset to send telemetry to.
-	Dataset string
-
 	// Debug enables debug logging for telemetry.
 	Debug bool
-}
-
-// useEmbeddedHoneycombAPIKey configures the secret reader to use the
-// embedded honeycomb API key, if it is set.
-func useEmbeddedHoneycombAPIKey(honeycombAPIKey cfg.SecretData) {
-	// override the secret loader so that we can read specific keys from variables
-	// otherwise fallback to the original secret loader, if it was set.
-	var fallbackSecretLookup func(context.Context, string) ([]byte, error)
-	fallbackSecretLookup = secrets.SetDevLookup(func(ctx context.Context, path string) ([]byte, error) {
-		// use the embedded in value
-		if path == "APIKey" {
-			return []byte(string(honeycombAPIKey)), nil
-		}
-
-		// if no fallback, return an error, failed to find :(
-		// note: as of this time the secrets logic looks for
-		// the path before falling back to the devlookup so this
-		// is safe to assume all attempts have failed
-		if fallbackSecretLookup == nil {
-			return nil, fmt.Errorf("%w at path '%s', or compiled into binary", errSecretNotFound, path)
-		}
-
-		return fallbackSecretLookup(ctx, path)
-	})
 }
 
 // overrideConfigLoaders fakes certain parts of the config that usually get pulled
 // in via mechanisms that don't make sense to use in CLIs.
 func overrideConfigLoaders(conf *Config) {
-	if !conf.Telemetry.Disabled && !conf.Telemetry.UseDelibird {
-		useEmbeddedHoneycombAPIKey(conf.Telemetry.Otel.HoneycombAPIKey)
-	}
-
 	fallbackConfigReader := cfg.DefaultReader()
 	cfg.SetDefaultReader(func(fileName string) ([]byte, error) {
 		// try to use fake file first
@@ -133,13 +96,8 @@ func overrideConfigLoaders(conf *Config) {
 				}
 			default:
 				traceConfig = &trace.Config{
-					Enabled:  true,
-					Endpoint: "api.honeycomb.io",
-					APIKey: cfg.Secret{
-						Path: "APIKey",
-					},
+					Enabled:       true,
 					Debug:         conf.Telemetry.Otel.Debug,
-					Dataset:       conf.Telemetry.Otel.Dataset,
 					SamplePercent: 100,
 				}
 			}
