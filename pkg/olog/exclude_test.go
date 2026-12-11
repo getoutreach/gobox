@@ -233,6 +233,74 @@ func TestExclude_UnknownKeyRejected(t *testing.T) {
 	assert.Equal(t, len(tc.GetLogs()), 1)
 }
 
+func TestExclude_Level(t *testing.T) {
+	// Case-insensitive, and combined with message, attrs and address.
+	assert.NilError(t, loadExcludes(t, `exclude:
+  - message: '^/api\.Mint/MintToken$'
+    level: info
+  - attrs:
+      probe: 'true'
+    level: WARN
+  - address: noisy/pkg
+    message: chatty
+    level: DEBUG
+`))
+	l, tc := newExcludeTestLogger(t, "pkg")
+
+	l.Info("/api.Mint/MintToken")  // dropped: message and level match
+	l.Error("/api.Mint/MintToken") // kept: same message, other level
+	l.Warn("/api.Mint/MintToken")  // kept: same message, other level
+	l.Warn("w", "probe", "true")   // dropped: attrs and level match
+	l.Info("i", "probe", "true")   // kept: attrs match, level does not
+	l.Debug("chatty")              // kept: address does not match
+	l.Info("other")                // kept: nothing matches
+
+	logs := tc.GetLogs()
+	msgs := make([]string, 0, len(logs))
+	for _, e := range logs {
+		msgs = append(msgs, e.Message)
+	}
+	assert.DeepEqual(t, msgs, []string{"/api.Mint/MintToken", "/api.Mint/MintToken", "i", "chatty", "other"})
+
+	l, tc = newExcludeTestLogger(t, "noisy/pkg")
+	l.Debug("chatty") // dropped: address, message and level match
+	l.Info("chatty")  // kept: level does not match
+	logs = tc.GetLogs()
+	assert.Equal(t, len(logs), 1)
+	assert.Equal(t, logs[0].Level, slog.LevelInfo)
+}
+
+func TestExclude_LevelInvalid(t *testing.T) {
+	err := loadExcludes(t, `exclude:
+  - message: unknownLevel
+    level: LOUD
+  - message: offLevel
+    level: OFF
+  - level: INFO
+  - message: spam
+    level: ERROR
+`)
+	assert.Assert(t, errors.Is(err, ErrInvalidExclude))
+	assert.Assert(t, errors.Is(err, ErrUnknownLevel))
+	assert.ErrorContains(t, err, `level: unknown level "LOUD"`)
+	assert.ErrorContains(t, err, `level: unknown level "OFF"`)
+	assert.ErrorContains(t, err, "must set message or attrs") // level alone is not a rule
+
+	// Rejected rules do not apply, so they cannot widen to other levels; the
+	// valid rule still does.
+	l, tc := newExcludeTestLogger(t, "pkg")
+	l.Info("unknownLevel")
+	l.Error("offLevel")
+	l.Info("spam")
+	l.Error("spam")
+	logs := tc.GetLogs()
+	msgs := make([]string, 0, len(logs))
+	for _, e := range logs {
+		msgs = append(msgs, e.Message)
+	}
+	assert.DeepEqual(t, msgs, []string{"unknownLevel", "offLevel", "spam"})
+}
+
 func TestExclude_BoundAttrsLazy(t *testing.T) {
 	n := 0
 	l, tc := newExcludeTestLogger(t, "pkg")

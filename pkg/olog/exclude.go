@@ -14,6 +14,7 @@ import (
 	"maps"
 	"regexp"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -22,22 +23,23 @@ import (
 
 // ErrInvalidExclude is returned by [ConfigureFromFile] (and surfaced
 // through [PollConfigurationFile]'s callback) when exclude is not a
-// list, and for each rule that fails to decode, has an unknown key or
-// an invalid regular expression, or sets neither message nor attrs.
-// Valid rules are still applied.
+// list, and for each rule that fails to decode, has an unknown key, an
+// invalid regular expression or an unknown level, or sets neither
+// message nor attrs. Valid rules are still applied.
 var ErrInvalidExclude = errors.New("invalid exclude rule")
 
 // errEmptyExclude is returned for a rule with neither message nor attrs.
 var errEmptyExclude = errors.New("must set message or attrs")
 
 // errUnknownExcludeKey is returned for a rule with a key other than
-// address, message or attrs.
+// address, message, attrs or level.
 var errUnknownExcludeKey = errors.New("unknown key")
 
-// ExcludeConfig is a single exclusion rule. A record is dropped, at any
-// level, when it matches every field that is set on the rule. A rule
-// must set at least one of Message or Attrs; to silence a logger
-// entirely, set its level to OFF instead.
+// ExcludeConfig is a single exclusion rule. A record is dropped when it
+// matches every field that is set on the rule. Unless Level is set the
+// rule applies at any level. A rule must set at least one of Message or
+// Attrs (Level alone is not enough); to silence a logger entirely, set
+// its level to OFF instead.
 type ExcludeConfig struct {
 	// Address optionally scopes the rule to loggers whose package or
 	// module path equals it. Empty applies to all loggers.
@@ -51,13 +53,21 @@ type ExcludeConfig struct {
 	// matched against the attribute's string value. Attributes nested in
 	// groups use dotted keys (e.g. "http.route"). All must match.
 	Attrs map[string]string `yaml:"attrs,omitempty"`
+
+	// Level optionally restricts the rule to records of exactly this
+	// level: one of DEBUG, INFO, WARN or ERROR (case-insensitive). Empty
+	// applies to every level. It does not on its own make a rule valid,
+	// see [ExcludeConfig].
+	Level string `yaml:"level,omitempty"`
 }
 
 // compiledRule is a validated, compiled ExcludeConfig.
 type compiledRule struct {
-	address string
-	message *regexp.Regexp
-	attrs   map[string]*regexp.Regexp
+	address  string
+	message  *regexp.Regexp
+	attrs    map[string]*regexp.Regexp
+	level    slog.Level
+	hasLevel bool
 }
 
 // excludeRules holds the process-wide compiled rules, replaced
@@ -109,7 +119,7 @@ func checkExcludeKeys(n *yaml.Node) error {
 	}
 	for i := 0; i+1 < len(n.Content); i += 2 {
 		switch k := n.Content[i].Value; k {
-		case "address", "message", "attrs":
+		case "address", "message", "attrs", "level":
 		default:
 			return fmt.Errorf("%w %q", errUnknownExcludeKey, k)
 		}
@@ -122,6 +132,15 @@ func compileExclude(c *ExcludeConfig) (compiledRule, error) {
 		return compiledRule{}, errEmptyExclude
 	}
 	r := compiledRule{address: c.Address}
+	if c.Level != "" {
+		l, ok := stringLevel[strings.ToUpper(c.Level)]
+		// OFF is a threshold for the level registry, never the level of a
+		// record, so a rule using it could never match.
+		if !ok || l == stringLevel["OFF"] {
+			return compiledRule{}, fmt.Errorf("level: %w %q", ErrUnknownLevel, c.Level)
+		}
+		r.level, r.hasLevel = l, true
+	}
 	if c.Message != "" {
 		re, err := regexp.Compile(c.Message)
 		if err != nil {
@@ -260,6 +279,9 @@ func (h *excludeHandler) excluded(rules []compiledRule, r *slog.Record) bool {
 	for i := range rules {
 		rule := &rules[i]
 		if !h.inScope(rule.address) {
+			continue
+		}
+		if rule.hasLevel && r.Level != rule.level {
 			continue
 		}
 		if rule.message != nil && !rule.message.MatchString(r.Message) {
