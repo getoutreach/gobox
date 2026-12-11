@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -201,7 +202,7 @@ func refreshCredsViaOktaAWSCLI(
 	b *box.Config,
 	reason string,
 ) error {
-	useCredentialProviderOutput := acopts.Output == OutputCredentialProvider || acopts.Output == OutputCredentialProviderV1
+	useCredentialProviderOutput := acopts.usesCredentialProviderOutput()
 	cliExists := true
 	if copts == nil {
 		copts = DefaultCredentialOptions()
@@ -224,6 +225,50 @@ func refreshCredsViaOktaAWSCLI(
 		copts.Log.WithField("reason", reason).Info("Obtaining AWS credentials via Okta")
 	}
 
+	if acopts.DryRun && !useCredentialProviderOutput {
+		// The lookup above is skipped in this case, so check quietly to keep
+		// dry run working when okta-aws-cli is not installed.
+		_, lookErr := exec.LookPath("okta-aws-cli")
+		cliExists = lookErr == nil
+	}
+
+	isCLIVersion1, err := isOktaAwsCliVersion1(ctx, cliExists)
+	if err != nil {
+		return errors.Wrap(err, "could not determine okta-aws-cli version")
+	}
+
+	args := oktaAWSCLIArgs(b, copts, acopts, isCLIVersion1, runtime.GOOS)
+
+	if acopts.DryRun {
+		copts.Log.Infof("Dry Run: okta-aws-cli %s", strings.Join(args, " "))
+	} else {
+		err := runOktaAwsCLI(ctx, args...)
+		if err != nil {
+			return errors.Wrap(err, "failed to refresh AWS credentials via okta-aws-cli")
+		}
+	}
+
+	return nil
+}
+
+// usesCredentialProviderOutput returns true if the credentials are printed
+// in the credential provider format, instead of written to the AWS
+// credentials file.
+func (a *AuthorizeCredentialsOptions) usesCredentialProviderOutput() bool {
+	return a.Output == OutputCredentialProvider || a.Output == OutputCredentialProviderV1
+}
+
+// oktaAWSCLIArgs returns the okta-aws-cli arguments that refresh the AWS
+// credentials. isCLIVersion1 is true if the installed okta-aws-cli is
+// major version 1. goos is the operating system of the current process, as
+// a runtime.GOOS value.
+func oktaAWSCLIArgs(
+	b *box.Config,
+	copts *CredentialOptions,
+	acopts *AuthorizeCredentialsOptions,
+	isCLIVersion1 bool,
+	goos string,
+) []string {
 	args := []string{
 		"--open-browser",
 		"--cache-access-token",
@@ -245,30 +290,20 @@ func refreshCredsViaOktaAWSCLI(
 		args = append(args, "--aws-iam-role", copts.Role)
 	}
 
-	if acopts.DryRun && !useCredentialProviderOutput {
-		// The lookup above is skipped in this case, so check quietly to keep
-		// dry run working when okta-aws-cli is not installed.
-		_, lookErr := exec.LookPath("okta-aws-cli")
-		cliExists = lookErr == nil
-	}
-
-	isCLIVersion1, err := isOktaAwsCliVersion1(ctx, cliExists)
-	if err != nil {
-		return errors.Wrap(err, "could not determine okta-aws-cli version")
-	}
-
-	if useCredentialProviderOutput {
+	if acopts.usesCredentialProviderOutput() {
 		if !isCLIVersion1 {
-			// Okta rejects the default Linux and Windows user agent with an
-			// "assurance requirements" error, so send the short one.
-			args = append(args, "--aws-iam-idp", b.AWS.DefaultIAMIdPARN, "--short-user-agent")
+			args = append(args, "--aws-iam-idp", b.AWS.DefaultIAMIdPARN)
 		}
 		args = append(args, "--format", string(credentialProviderFormat(isCLIVersion1)))
 	} else {
 		args = append(args, "--write-aws-credentials", "--expiry-aws-variables")
-		if !isCLIVersion1 {
-			args = append(args, "--short-user-agent")
-		}
+	}
+
+	// Okta rejects the default user agent on Linux and Windows with an
+	// "assurance requirements" error, so send the short one there. The flag
+	// was added in okta-aws-cli 2.4.0. Skip it for v1.
+	if !isCLIVersion1 && (goos == "linux" || goos == "windows") {
+		args = append(args, "--short-user-agent")
 	}
 
 	if acopts.Debug {
@@ -279,16 +314,7 @@ func refreshCredsViaOktaAWSCLI(
 		args = append(args, "--debug-api-calls")
 	}
 
-	if acopts.DryRun {
-		copts.Log.Infof("Dry Run: okta-aws-cli %s", strings.Join(args, " "))
-	} else {
-		err := runOktaAwsCLI(ctx, args...)
-		if err != nil {
-			return errors.Wrap(err, "failed to refresh AWS credentials via okta-aws-cli")
-		}
-	}
-
-	return nil
+	return args
 }
 
 // oktaAwsCLICmd is a convenience function that creates an exec.Cmd
