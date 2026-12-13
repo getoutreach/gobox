@@ -5,7 +5,7 @@
 // Package events defines the standard logging event structures
 //
 // This is based on
-// https://outreachsales-my.sharepoint.com/:w:/g/personal/richard_larocque_outreach_io/EZr97aKgdNBNQJFSHeuu8asBz4iHklKWP7tLcbLF2RwiRQ
+// https://drive.google.com/open?id=1SUDi9Zlcgal6ytxVNLuWWUbrZmJgjnjt
 // and
 // https://outreach-io.atlassian.net/wiki/spaces/EN/pages/691405109/Logging+Standards
 package events
