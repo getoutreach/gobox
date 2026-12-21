@@ -84,17 +84,17 @@ func writeHostsYAML(t *testing.T, home, token string) {
 	assert.NilError(t, os.WriteFile(path, []byte("github.com:\n  oauth_token: "+token+"\n"), 0o600))
 }
 
-func Test_GetTokenWith_noCommandForEnvToken(t *testing.T) {
+func Test_TokenSource_noCommandForEnvToken(t *testing.T) {
 	setupEnv(t)
 	t.Setenv("GITHUB_TOKEN", "from the environment")
 
 	// No command and no lookup is registered, so each one fails the test.
-	token, err := github.GetTokenWith(execstub.NewStubs(t))
+	token, err := github.NewTokenSource(github.WithExec(execstub.NewStubs(t))).Token(t.Context())
 	assert.NilError(t, err)
 	assert.Equal(t, string(token), "from the environment")
 }
 
-func Test_GetTokenWith_ghFromMise(t *testing.T) {
+func Test_TokenSource_ghFromMise(t *testing.T) {
 	setupEnv(t)
 
 	stubs := execstub.NewStubs(t, execstub.InOrder())
@@ -102,12 +102,12 @@ func Test_GetTokenWith_ghFromMise(t *testing.T) {
 	stubs.Register(execstub.Exact("/bin/mise", "which", "gh"), execstub.Result{Stdout: "/mise/gh\n"})
 	stubs.Register(execstub.Exact("/mise/gh", "auth", "token"), execstub.Result{Stdout: "ghp_from_gh\n"})
 
-	token, err := github.GetTokenWith(stubs)
+	token, err := github.NewTokenSource(github.WithExec(stubs)).Token(t.Context())
 	assert.NilError(t, err)
 	assert.Equal(t, string(token), "ghp_from_gh")
 }
 
-func Test_GetTokenWith_ghFromPath(t *testing.T) {
+func Test_TokenSource_ghFromPath(t *testing.T) {
 	setupEnv(t)
 
 	stubs := execstub.NewStubs(t)
@@ -115,12 +115,12 @@ func Test_GetTokenWith_ghFromPath(t *testing.T) {
 	stubs.RegisterLookPath("gh", "/usr/bin/gh")
 	stubs.Register(execstub.Exact("/usr/bin/gh", "auth", "token"), execstub.Result{Stdout: "ghp_from_path\n"})
 
-	token, err := github.GetTokenWith(stubs)
+	token, err := github.NewTokenSource(github.WithExec(stubs)).Token(t.Context())
 	assert.NilError(t, err)
 	assert.Equal(t, string(token), "ghp_from_path")
 }
 
-func Test_GetTokenWith_miseWithoutGh(t *testing.T) {
+func Test_TokenSource_miseWithoutGh(t *testing.T) {
 	setupEnv(t)
 
 	// A mise that prints no path falls back to the PATH.
@@ -130,12 +130,12 @@ func Test_GetTokenWith_miseWithoutGh(t *testing.T) {
 	stubs.Register(execstub.Exact("/bin/mise", "which", "gh"), execstub.Result{})
 	stubs.Register(execstub.Exact("/usr/bin/gh", "auth", "token"), execstub.Result{Stdout: "ghp_from_path\n"})
 
-	token, err := github.GetTokenWith(stubs)
+	token, err := github.NewTokenSource(github.WithExec(stubs)).Token(t.Context())
 	assert.NilError(t, err)
 	assert.Equal(t, string(token), "ghp_from_path")
 }
 
-func Test_GetTokenWith_miseFails(t *testing.T) {
+func Test_TokenSource_miseFails(t *testing.T) {
 	setupEnv(t)
 
 	// A failed 'mise which gh' does not fall back to the PATH.
@@ -143,23 +143,23 @@ func Test_GetTokenWith_miseFails(t *testing.T) {
 	stubs.RegisterLookPath("mise", "/bin/mise")
 	stubs.RegisterAnyTimes(execstub.Exact("/bin/mise", "which", "gh"), execstub.Result{ExitCode: 1, Stderr: "no gh"})
 
-	_, err := github.GetTokenWith(stubs)
+	_, err := github.NewTokenSource(github.WithExec(stubs)).Token(t.Context())
 	assert.ErrorContains(t, err, "failed to find 'gh' CLI via 'mise which gh'")
 }
 
-func Test_GetTokenWith_noGh(t *testing.T) {
+func Test_TokenSource_noGh(t *testing.T) {
 	setupEnv(t)
 
 	stubs := execstub.NewStubs(t)
 	stubs.RegisterLookPathError("mise", notFound("mise"))
 	stubs.RegisterLookPathError("gh", notFound("gh"))
 
-	_, err := github.GetTokenWith(stubs)
+	_, err := github.NewTokenSource(github.WithExec(stubs)).Token(t.Context())
 	assert.ErrorContains(t, err, "failed to find github token")
 	assert.ErrorContains(t, err, "failed to find 'gh' CLI")
 }
 
-func Test_GetTokenWith_ghLogin(t *testing.T) {
+func Test_TokenSource_ghLogin(t *testing.T) {
 	home := setupEnv(t)
 	t.Setenv("GOBOX_SKIP_VALIDATE_AUTH", "")
 
@@ -177,12 +177,12 @@ func Test_GetTokenWith_ghLogin(t *testing.T) {
 		},
 	})
 
-	token, err := github.GetTokenWith(stubs)
+	token, err := github.NewTokenSource(github.WithExec(stubs)).Token(t.Context())
 	assert.NilError(t, err)
 	assert.Equal(t, string(token), "ghp_from_login")
 }
 
-func Test_GetTokenWith_skipValidateAuth(t *testing.T) {
+func Test_TokenSource_skipValidateAuth(t *testing.T) {
 	home := setupEnv(t)
 	t.Setenv("GOBOX_SKIP_VALIDATE_AUTH", "true")
 	writeHostsYAML(t, home, "ghp_from_config")
@@ -194,7 +194,76 @@ func Test_GetTokenWith_skipValidateAuth(t *testing.T) {
 	stubs.RegisterLookPath("gh", "/usr/bin/gh")
 	stubs.Register(execstub.Exact("/usr/bin/gh", "auth", "token"), execstub.Result{ExitCode: 1})
 
-	token, err := github.GetTokenWith(stubs)
+	token, err := github.NewTokenSource(github.WithExec(stubs)).Token(t.Context())
+	assert.NilError(t, err)
+	assert.Equal(t, string(token), "ghp_from_config")
+}
+
+func Test_TokenSource_cancelledContext(t *testing.T) {
+	setupEnv(t)
+
+	// The commands get the context of the caller, so a cancelled context
+	// stops them.
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	stubs := execstub.NewStubs(t)
+	stubs.RegisterLookPath("mise", "/bin/mise")
+	stubs.RegisterAnyTimes(execstub.Exact("/bin/mise", "which", "gh"), execstub.Result{Stdout: "/mise/gh\n"})
+
+	_, err := github.NewTokenSource(github.WithExec(stubs)).Token(ctx)
+	assert.ErrorContains(t, err, "context canceled")
+}
+
+func Test_TokenSource_remembersGhPath(t *testing.T) {
+	setupEnv(t)
+
+	// The first call finds gh with 'mise which gh'. The stub for that
+	// command answers one command, so a second run fails the test.
+	stubs := execstub.NewStubs(t)
+	stubs.RegisterLookPath("mise", "/bin/mise")
+	stubs.Register(execstub.Exact("/bin/mise", "which", "gh"), execstub.Result{Stdout: "/mise/gh\n"})
+	stubs.Register(execstub.Exact("/mise/gh", "auth", "token"), execstub.Result{Stdout: "ghp_first\n"})
+	stubs.Register(execstub.Exact("/mise/gh", "auth", "token"), execstub.Result{Stdout: "ghp_second\n"})
+
+	ts := github.NewTokenSource(github.WithExec(stubs))
+	for _, want := range []string{"ghp_first", "ghp_second"} {
+		token, err := ts.Token(t.Context())
+		assert.NilError(t, err)
+		assert.Equal(t, string(token), want)
+	}
+}
+
+func Test_TokenSource_withInteractiveFalse(t *testing.T) {
+	home := setupEnv(t)
+	// The default would be interactive.
+	t.Setenv("GOBOX_SKIP_VALIDATE_AUTH", "")
+	writeHostsYAML(t, home, "ghp_from_config")
+
+	// Neither 'gh auth status' nor 'gh auth login' runs: each would fail the test.
+	stubs := execstub.NewStubs(t)
+	stubs.RegisterLookPathError("mise", notFound("mise"))
+	stubs.RegisterLookPath("gh", "/usr/bin/gh")
+	stubs.Register(execstub.Exact("/usr/bin/gh", "auth", "token"), execstub.Result{ExitCode: 1})
+
+	token, err := github.NewTokenSource(github.WithExec(stubs), github.WithInteractive(false)).Token(t.Context())
+	assert.NilError(t, err)
+	assert.Equal(t, string(token), "ghp_from_config")
+}
+
+func Test_TokenSource_withInteractiveTrue(t *testing.T) {
+	home := setupEnv(t)
+	// The option wins over the variable.
+	t.Setenv("GOBOX_SKIP_VALIDATE_AUTH", "true")
+	writeHostsYAML(t, home, "ghp_from_config")
+
+	stubs := execstub.NewStubs(t)
+	stubs.RegisterLookPathError("mise", notFound("mise"))
+	stubs.RegisterLookPath("gh", "/usr/bin/gh")
+	stubs.Register(execstub.Exact("/usr/bin/gh", "auth", "token"), execstub.Result{ExitCode: 1})
+	stubs.Register(execstub.Exact("/usr/bin/gh", "auth", "status"), execstub.Result{})
+
+	token, err := github.NewTokenSource(github.WithExec(stubs), github.WithInteractive(true)).Token(t.Context())
 	assert.NilError(t, err)
 	assert.Equal(t, string(token), "ghp_from_config")
 }

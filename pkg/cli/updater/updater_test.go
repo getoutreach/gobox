@@ -122,7 +122,7 @@ func Test_updater_defaultOptions(t *testing.T) {
 				checkInterval:  tt.fields.checkInterval,
 				app:            tt.fields.app,
 			}
-			if err := u.defaultOptions(); (err != nil) != tt.wantErr {
+			if err := u.defaultOptions(t.Context()); (err != nil) != tt.wantErr {
 				t.Errorf("updater.defaultOptions() error = %v, wantErr %v", err, tt.wantErr)
 				return
 			}
@@ -167,14 +167,14 @@ func Test_updater_defaultOptions_skipFlagParsesWhenDisabled(t *testing.T) {
 	t.Run("urfave/cli v2", func(t *testing.T) {
 		app := &cli.App{Action: func(*cli.Context) error { return nil }}
 		u := &updater{app: app}
-		assert.NilError(t, u.defaultOptions())
+		assert.NilError(t, u.defaultOptions(t.Context()))
 		assert.NilError(t, app.Run([]string{"test", "--" + SkipFlag.Name}))
 	})
 
 	t.Run("urfave/cli v3", func(t *testing.T) {
 		cmd := &cliV3.Command{Action: func(context.Context, *cliV3.Command) error { return nil }}
 		u := &updater{appV3: cmd}
-		assert.NilError(t, u.defaultOptions())
+		assert.NilError(t, u.defaultOptions(t.Context()))
 		assert.NilError(t, cmd.Run(t.Context(), []string{"test", "--" + SkipFlag.Name}))
 	})
 }
@@ -195,7 +195,7 @@ func Test_updater_defaultOptions_registersEachFlagOnce(t *testing.T) {
 		app := &cli.App{}
 		u := newUpdater()
 		u.app = app
-		assert.NilError(t, u.defaultOptions())
+		assert.NilError(t, u.defaultOptions(t.Context()))
 		assert.DeepEqual(t, flagNames(app.Flags), flagNames(UpdaterFlags))
 	})
 
@@ -203,7 +203,7 @@ func Test_updater_defaultOptions_registersEachFlagOnce(t *testing.T) {
 		cmd := &cliV3.Command{}
 		u := newUpdater()
 		u.appV3 = cmd
-		assert.NilError(t, u.defaultOptions())
+		assert.NilError(t, u.defaultOptions(t.Context()))
 		assert.DeepEqual(t, flagNames(cmd.Flags), flagNames(UpdaterFlagsV3))
 	})
 }
@@ -261,7 +261,7 @@ func Test_updater_installVersion(t *testing.T) {
 				skipInstall:    true,
 				noProgressBar:  true,
 			}
-			if err := u.defaultOptions(); err != nil {
+			if err := u.defaultOptions(t.Context()); err != nil {
 				t.Errorf("updater.defaultOptions() error = %v", err)
 				return
 			}
@@ -406,7 +406,7 @@ func Test_updater_skipPaths(t *testing.T) {
 				skipInstall:    true,
 				noProgressBar:  true,
 			}
-			err = u.defaultOptions()
+			err = u.defaultOptions(t.Context())
 			assert.NilError(t, err)
 			var reason string
 			if tt.expectDisabled {

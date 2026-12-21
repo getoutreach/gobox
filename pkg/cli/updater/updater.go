@@ -60,7 +60,7 @@ func UseUpdater(ctx context.Context, opts ...Option) (*updater, error) {
 	}
 
 	// set the default options as needed
-	if err := u.defaultOptions(); err != nil {
+	if err := u.defaultOptions(ctx); err != nil {
 		return nil, err
 	}
 
@@ -132,7 +132,7 @@ type updater struct {
 // not already set
 //
 //nolint:funlen // Why: a lot of options to set
-func (u *updater) defaultOptions() error {
+func (u *updater) defaultOptions(ctx context.Context) error {
 	// Register the skip flag before any return, so it always parses.
 	u.hookSkipUpdateIntoCLI()
 
@@ -178,7 +178,7 @@ func (u *updater) defaultOptions() error {
 	}
 
 	if string(u.ghToken) == "" {
-		token, err := github.GetToken()
+		token, err := github.NewTokenSource().Token(ctx)
 		if err != nil {
 			token = ""
 		}

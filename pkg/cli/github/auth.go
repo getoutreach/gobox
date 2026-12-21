@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 
 	"github.com/getoutreach/gobox/pkg/cfg"
 	"github.com/getoutreach/gobox/pkg/exec"
@@ -23,33 +24,89 @@ import (
 // in the gh config.
 const githubKey = "github.com"
 
+// skipValidateAuthEnv is the variable that stops a TokenSource without
+// WithInteractive from running 'gh auth status' and 'gh auth login'.
+const skipValidateAuthEnv = "GOBOX_SKIP_VALIDATE_AUTH"
+
 // authAccessor is a function that returns a github token if
 // available via this method.
-type authAccessor func() (cfg.SecretData, error)
+type authAccessor func(ctx context.Context) (cfg.SecretData, error)
 
-// GetToken returns a github access token from the machine.
+// GetToken returns a github access token from the machine. It is
+// NewTokenSource().Token with a background context.
 func GetToken() (cfg.SecretData, error) {
-	return GetTokenWith(exec.NewRealExec())
+	return NewTokenSource().Token(context.Background())
 }
 
-// GetTokenWith is [GetToken] with the [exec.Exec] that finds and runs the
-// mise and gh commands given. Tests pass a fake from package
-// github.com/getoutreach/gobox/pkg/exec/execstub.
-func GetTokenWith(ex exec.Exec) (cfg.SecretData, error) {
-	gh := &ghCLI{ex: ex}
+// TokenSource finds a github access token on the machine. A TokenSource
+// is safe for use by many goroutines, and keeps the path to gh after it
+// finds it.
+type TokenSource struct {
+	// ex finds and runs the mise and gh commands.
+	ex exec.Exec
+
+	// interactive is the value of WithInteractive, or nil if it was not
+	// set.
+	interactive *bool
+
+	// mu guards ghPath.
+	mu sync.Mutex
+
+	// ghPath is the path to gh, once it is found.
+	ghPath string
+}
+
+// TokenSourceOption is a functional option for configuring a
+// [TokenSource].
+type TokenSourceOption func(*TokenSource)
+
+// WithExec sets the [exec.Exec] that finds and runs the mise and gh
+// commands. The default is [exec.NewRealExec]. Tests pass a fake from
+// package github.com/getoutreach/gobox/pkg/exec/execstub.
+func WithExec(ex exec.Exec) TokenSourceOption {
+	return func(ts *TokenSource) {
+		ts.ex = ex
+	}
+}
+
+// WithInteractive sets whether gh may check its login and ask the user to
+// log in, with 'gh auth status' and 'gh auth login', when it gives no
+// token. A program that must not wait for input, such as a CI job, passes
+// false. If the option is not set, the value is true unless the variable
+// GOBOX_SKIP_VALIDATE_AUTH is "true", which Token reads each time that it
+// runs.
+func WithInteractive(interactive bool) TokenSourceOption {
+	return func(ts *TokenSource) {
+		ts.interactive = &interactive
+	}
+}
+
+// NewTokenSource returns a [TokenSource] for the machine.
+func NewTokenSource(opts ...TokenSourceOption) *TokenSource {
+	ts := &TokenSource{ex: exec.NewRealExec()}
+	for _, opt := range opts {
+		opt(ts)
+	}
+	return ts
+}
+
+// Token returns a github access token from the machine: from the
+// environment, from ~/.outreach/github.token, or from the gh CLI. The
+// commands that it runs stop when ctx is done.
+func (ts *TokenSource) Token(ctx context.Context) (cfg.SecretData, error) {
 	accessors := []authAccessor{
 		envToken,
 		outreachDirToken,
-		gh.authToken,
+		ts.ghAuthToken,
 
-		// Deprecated: Use ghCLI.authToken in the future. Leaving to ensure that
+		// Deprecated: Use ghAuthToken in the future. Leaving to ensure that
 		// potentially non standard formats of the gh config are still supported.
-		gh.legacyToken,
+		ts.ghLegacyToken,
 	}
 
 	errs := make([]error, 0)
 	for _, accessor := range accessors {
-		token, err := accessor()
+		token, err := accessor(ctx)
 		if err == nil {
 			return token, nil
 		}
@@ -60,9 +117,18 @@ func GetTokenWith(ex exec.Exec) (cfg.SecretData, error) {
 	return "", fmt.Errorf("%w: %v", errTokenNotFound, errs)
 }
 
+// isInteractive returns the value of WithInteractive, or else the value
+// that the environment gives.
+func (ts *TokenSource) isInteractive() bool {
+	if ts.interactive != nil {
+		return *ts.interactive
+	}
+	return os.Getenv(skipValidateAuthEnv) != "true"
+}
+
 // outreachDirToken reads a token from the legacy ~/.outreach/github.token
 // path.
-func outreachDirToken() (cfg.SecretData, error) {
+func outreachDirToken(_ context.Context) (cfg.SecretData, error) {
 	homeDir, err := os.UserHomeDir()
 	if err != nil {
 		return "", errors.Wrap(err, "failed to get user home directory")
@@ -78,7 +144,7 @@ func outreachDirToken() (cfg.SecretData, error) {
 
 // envToken reads a Github token from GITHUB_TOKEN or
 // OUTREACH_GITHUB_TOKEN.
-func envToken() (cfg.SecretData, error) {
+func envToken(_ context.Context) (cfg.SecretData, error) {
 	envVars := []string{"GITHUB_TOKEN", "OUTREACH_GITHUB_TOKEN"}
 	for _, envVar := range envVars {
 		if v := os.Getenv(envVar); v != "" {
@@ -89,19 +155,10 @@ func envToken() (cfg.SecretData, error) {
 	return "", fmt.Errorf("%w: %v", errEnvTokenNotRead, envVars)
 }
 
-// ghCLI runs the gh CLI with an [exec.Exec].
-type ghCLI struct {
-	// ex finds and runs the commands.
-	ex exec.Exec
-
-	// path is the path to gh, once it is found.
-	path string
-}
-
-// authToken is a helper function to get the token from the gh CLI
+// ghAuthToken is a helper function to get the token from the gh CLI
 // using the 'gh auth token' command.
-func (g *ghCLI) authToken() (cfg.SecretData, error) {
-	cmd, err := g.cmd("auth", "token")
+func (ts *TokenSource) ghAuthToken(ctx context.Context) (cfg.SecretData, error) {
+	cmd, err := ts.ghCmd(ctx, "auth", "token")
 	if err != nil {
 		return "", err
 	}
@@ -114,17 +171,18 @@ func (g *ghCLI) authToken() (cfg.SecretData, error) {
 	return cfg.SecretData(strings.TrimSpace(string(b))), nil
 }
 
-// legacyToken gets a token from gh, or informs the user how to setup
+// ghLegacyToken gets a token from gh, or informs the user how to setup
 // a github token via gh, or install gh if not found.
-func (g *ghCLI) legacyToken() (cfg.SecretData, error) {
-	// Mostly just for tests that fake the value
-	if os.Getenv("GOBOX_SKIP_VALIDATE_AUTH") != "true" {
-		cmd, err := g.cmd("auth", "status")
+func (ts *TokenSource) ghLegacyToken(ctx context.Context) (cfg.SecretData, error) {
+	// Skipped by programs that must not wait for input, and by tests that
+	// fake the value
+	if ts.isInteractive() {
+		cmd, err := ts.ghCmd(ctx, "auth", "status")
 		if err != nil {
 			return "", err
 		}
 		if _, err := cmd.CombinedOutput(); err != nil {
-			cmd, err := g.cmd("auth", "login")
+			cmd, err := ts.ghCmd(ctx, "auth", "login")
 			if err != nil {
 				return "", err
 			}
@@ -177,24 +235,27 @@ func (g *ghCLI) legacyToken() (cfg.SecretData, error) {
 	return cfg.SecretData(token), nil
 }
 
-// cmd is a helper function to create a `exec.Cmd` for the `gh` CLI.
+// ghCmd is a helper function to create a `exec.Cmd` for the `gh` CLI.
 // If `mise` exists, it will grab the `gh` path from `mise which`.
-func (g *ghCLI) cmd(args ...string) (*exec.Cmd, error) {
-	if g.path == "" {
-		path, err := g.find()
+func (ts *TokenSource) ghCmd(ctx context.Context, args ...string) (*exec.Cmd, error) {
+	ts.mu.Lock()
+	defer ts.mu.Unlock()
+
+	if ts.ghPath == "" {
+		path, err := ts.findGh(ctx)
 		if err != nil {
 			return nil, err
 		}
-		g.path = path
+		ts.ghPath = path
 	}
-	return g.ex.CommandContext(context.Background(), g.path, args...), nil
+	return ts.ex.CommandContext(ctx, ts.ghPath, args...), nil
 }
 
-// find returns the path to gh: the one from `mise which gh` if mise
+// findGh returns the path to gh: the one from `mise which gh` if mise
 // exists, or else the one on the PATH.
-func (g *ghCLI) find() (string, error) {
-	if misePath, err := g.ex.LookPath("mise"); err == nil && misePath != "" {
-		out, err := g.ex.CommandContext(context.Background(), misePath, "which", "gh").CombinedOutput()
+func (ts *TokenSource) findGh(ctx context.Context) (string, error) {
+	if misePath, err := ts.ex.LookPath("mise"); err == nil && misePath != "" {
+		out, err := ts.ex.CommandContext(ctx, misePath, "which", "gh").CombinedOutput()
 		if err != nil {
 			return "", errors.Wrap(err, "failed to find 'gh' CLI via 'mise which gh'")
 		}
@@ -203,7 +264,7 @@ func (g *ghCLI) find() (string, error) {
 		}
 	}
 
-	path, err := g.ex.LookPath("gh")
+	path, err := ts.ex.LookPath("gh")
 	if err != nil || path == "" {
 		return "", errors.New("failed to find 'gh' CLI")
 	}
