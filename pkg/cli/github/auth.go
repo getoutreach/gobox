@@ -9,12 +9,12 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
 
 	"github.com/getoutreach/gobox/pkg/cfg"
+	"github.com/getoutreach/gobox/pkg/exec"
 	"github.com/pkg/errors"
 	"go.yaml.in/yaml/v3"
 )
@@ -23,25 +23,28 @@ import (
 // in the gh config.
 const githubKey = "github.com"
 
-// ghPath is a memoized path to the `gh` CLI.
-//
-//nolint:gochecknoglobals // Why: process-wide cache of the gh binary path
-var ghPath = ""
-
 // authAccessor is a function that returns a github token if
 // available via this method.
 type authAccessor func() (cfg.SecretData, error)
 
 // GetToken returns a github access token from the machine.
 func GetToken() (cfg.SecretData, error) {
+	return GetTokenWith(exec.NewRealExec())
+}
+
+// GetTokenWith is [GetToken] with the [exec.Exec] that finds and runs the
+// mise and gh commands given. Tests pass a fake from package
+// github.com/getoutreach/gobox/pkg/exec/execstub.
+func GetTokenWith(ex exec.Exec) (cfg.SecretData, error) {
+	gh := &ghCLI{ex: ex}
 	accessors := []authAccessor{
 		envToken,
 		outreachDirToken,
-		ghCLIAuthToken,
+		gh.authToken,
 
-		// Deprecated: Use ghCLIAuthToken in the future. Leaving to ensure that
+		// Deprecated: Use ghCLI.authToken in the future. Leaving to ensure that
 		// potentially non standard formats of the gh config are still supported.
-		ghCLIToken,
+		gh.legacyToken,
 	}
 
 	errs := make([]error, 0)
@@ -86,10 +89,19 @@ func envToken() (cfg.SecretData, error) {
 	return "", fmt.Errorf("%w: %v", errEnvTokenNotRead, envVars)
 }
 
-// ghCLIAuthToken is a helper function to get the token from the gh CLI
+// ghCLI runs the gh CLI with an [exec.Exec].
+type ghCLI struct {
+	// ex finds and runs the commands.
+	ex exec.Exec
+
+	// path is the path to gh, once it is found.
+	path string
+}
+
+// authToken is a helper function to get the token from the gh CLI
 // using the 'gh auth token' command.
-func ghCLIAuthToken() (cfg.SecretData, error) {
-	cmd, err := ghCmd("auth", "token")
+func (g *ghCLI) authToken() (cfg.SecretData, error) {
+	cmd, err := g.cmd("auth", "token")
 	if err != nil {
 		return "", err
 	}
@@ -102,17 +114,17 @@ func ghCLIAuthToken() (cfg.SecretData, error) {
 	return cfg.SecretData(strings.TrimSpace(string(b))), nil
 }
 
-// ghCLIToken gets a token from gh, or informs the user how to setup
+// legacyToken gets a token from gh, or informs the user how to setup
 // a github token via gh, or install gh if not found.
-func ghCLIToken() (cfg.SecretData, error) {
+func (g *ghCLI) legacyToken() (cfg.SecretData, error) {
 	// Mostly just for tests that fake the value
 	if os.Getenv("GOBOX_SKIP_VALIDATE_AUTH") != "true" {
-		cmd, err := ghCmd("auth", "status")
+		cmd, err := g.cmd("auth", "status")
 		if err != nil {
 			return "", err
 		}
 		if _, err := cmd.CombinedOutput(); err != nil {
-			cmd, err := ghCmd("auth", "login")
+			cmd, err := g.cmd("auth", "login")
 			if err != nil {
 				return "", err
 			}
@@ -165,28 +177,37 @@ func ghCLIToken() (cfg.SecretData, error) {
 	return cfg.SecretData(token), nil
 }
 
-// ghCmd is a helper function to create a `exec.Cmd` for the `gh` CLI.
+// cmd is a helper function to create a `exec.Cmd` for the `gh` CLI.
 // If `mise` exists, it will grab the `gh` path from `mise which`.
-func ghCmd(args ...string) (*exec.Cmd, error) {
-	var err error
-	if ghPath == "" {
-		misePath, err := exec.LookPath("mise")
-		if err == nil && misePath != "" {
-			cmd := exec.CommandContext(context.Background(), misePath, "which", "gh")
-			whichPath, err := cmd.CombinedOutput()
-			if err != nil {
-				return nil, errors.Wrap(err, "failed to find 'gh' CLI via 'mise which gh'")
-			}
-			ghPath = strings.TrimSpace(string(whichPath))
+func (g *ghCLI) cmd(args ...string) (*exec.Cmd, error) {
+	if g.path == "" {
+		path, err := g.find()
+		if err != nil {
+			return nil, err
+		}
+		g.path = path
+	}
+	return g.ex.CommandContext(context.Background(), g.path, args...), nil
+}
+
+// find returns the path to gh: the one from `mise which gh` if mise
+// exists, or else the one on the PATH.
+func (g *ghCLI) find() (string, error) {
+	if misePath, err := g.ex.LookPath("mise"); err == nil && misePath != "" {
+		out, err := g.ex.CommandContext(context.Background(), misePath, "which", "gh").CombinedOutput()
+		if err != nil {
+			return "", errors.Wrap(err, "failed to find 'gh' CLI via 'mise which gh'")
+		}
+		if path := strings.TrimSpace(string(out)); path != "" {
+			return path, nil
 		}
 	}
-	if ghPath == "" {
-		ghPath, err = exec.LookPath("gh")
+
+	path, err := g.ex.LookPath("gh")
+	if err != nil || path == "" {
+		return "", errors.New("failed to find 'gh' CLI")
 	}
-	if err != nil || ghPath == "" {
-		return nil, errors.New("failed to find 'gh' CLI")
-	}
-	return exec.CommandContext(context.Background(), ghPath, args...), nil
+	return path, nil
 }
 
 var (
