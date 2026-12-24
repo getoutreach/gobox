@@ -4,7 +4,7 @@
 
 // Package trace wraps standard tracing for outreach.
 //
-// # This package wraps honeycomb tracing
+// # This package wraps OpenTelemetry tracing
 //
 // # Trace Initialization
 //
@@ -329,8 +329,8 @@ func Error(ctx context.Context, err error, opts ...RecordErrorOption) error {
 }
 
 // ID returns an ID for use with external services to propagate
-// tracing context.  The ID returned will be the honeycomb trace ID
-// (if honeycomb is enabled) or an empty string if neither are enabled.
+// tracing context.  The ID returned will be the trace ID
+// (if tracing is enabled) or an empty string if neither are enabled.
 func ID(ctx context.Context) string {
 	if defaultTracer == nil {
 		return ""
@@ -340,7 +340,7 @@ func ID(ctx context.Context) string {
 }
 
 // SpanID returns the root tracing SpanID for use when it is needed to correlate the logs belonging to same flow.
-// The SpanID returned will be the honeycomb trace SpanID (if honeycomb is enabled) or an empty string if neither are enabled.
+// The SpanID returned will be the trace SpanID (if tracing is enabled) or an empty string if neither are enabled.
 func SpanID(ctx context.Context) string {
 	if defaultTracer == nil {
 		return ""
@@ -350,7 +350,7 @@ func SpanID(ctx context.Context) string {
 }
 
 // parentID returns the tracing parentID for use when it is needed to correlate the logs belonging to same flow.
-// The parentID returned will be the honeycomb trace parentID (if honeycomb is enabled) or an empty string if neither are enabled.
+// The parentID returned will be the trace parentID (if tracing is enabled) or an empty string if neither are enabled.
 func parentID(ctx context.Context) string {
 	if defaultTracer == nil {
 		return ""

@@ -14,7 +14,6 @@ import (
 	"strings"
 
 	"github.com/getoutreach/gobox/pkg/app"
-	"github.com/getoutreach/gobox/pkg/cfg"
 	"github.com/getoutreach/gobox/pkg/cleanup"
 	"github.com/getoutreach/gobox/pkg/cli/logfile"
 	"github.com/getoutreach/gobox/pkg/cli/updater"
@@ -203,14 +202,12 @@ func RunV3(ctx context.Context, cancel context.CancelFunc, c *cliV3.Command, con
 // TODO(jaredallard): Deprecate this after templates have been updated and released
 // for a few weeks.
 func HookInUrfaveCLI(ctx context.Context, cancel context.CancelFunc, a *cliV2.App,
-	logger logrus.FieldLogger, honeycombAPIKey, dataset, _ string,
+	logger logrus.FieldLogger, _, _, _ string,
 ) {
 	Run(ctx, cancel, a, &Config{
 		Telemetry: TelemetryConfig{
 			Otel: TelemetryOtelConfig{
-				HoneycombAPIKey: cfg.SecretData(honeycombAPIKey),
-				Dataset:         dataset,
-				Debug:           false,
+				Debug: false,
 			},
 		},
 		Logger: logger,

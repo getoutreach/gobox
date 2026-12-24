@@ -155,7 +155,7 @@ func TestLogTracedCall(t *testing.T) {
 	}
 }
 
-// TestTraceInfoExportedField checks that honeycomb.trace_exported is only added
+// TestTraceInfoExportedField checks that trace.trace_exported is only added
 // for exported traces.
 func TestTraceInfoExportedField(t *testing.T) {
 	unsampled := oteltrace.NewSpanContext(oteltrace.SpanContextConfig{
@@ -180,12 +180,12 @@ func TestTraceInfoExportedField(t *testing.T) {
 				fields[field] = value
 			})
 
-			got, ok := fields["honeycomb.trace_exported"]
+			got, ok := fields["trace.trace_exported"]
 			if ok != tt.want {
-				t.Fatalf("honeycomb.trace_exported present = %v, want %v", ok, tt.want)
+				t.Fatalf("trace.trace_exported present = %v, want %v", ok, tt.want)
 			}
 			if ok && got != true {
-				t.Errorf("honeycomb.trace_exported = %v, want true", got)
+				t.Errorf("trace.trace_exported = %v, want true", got)
 			}
 		})
 	}

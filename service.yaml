@@ -19,7 +19,6 @@ arguments:
   slack: dt-notifications
   tracing: opentelemetry
   vaultSecrets:
-    - deploy/honeycomb_new/%(environment)s/honeycomb
     - deploy/launchdarkly/%(environment)s/launchdarkly
     - deploy/mint/%(environment)s/validation/mint-validator-payload
     - deploy/flagship-shared-secret/%(environment)s/authn-flagship-payload

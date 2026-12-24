@@ -7,7 +7,6 @@ import (
 
 	clean "github.com/getoutreach/gobox/pkg/cleanup"
 	"github.com/getoutreach/gobox/pkg/env"
-	"github.com/getoutreach/gobox/pkg/secrets/secretstest"
 	"github.com/getoutreach/gobox/pkg/trace"
 	"go.opentelemetry.io/otel/attribute"
 	oteltrace "go.opentelemetry.io/otel/sdk/trace"
@@ -39,14 +38,10 @@ func NewSpanRecorder() *SpanRecorder {
 func NewSpanRecorderWithOptions(options Options) *SpanRecorder {
 	sr := &SpanRecorder{}
 
-	restoreSecrets := secretstest.Fake("/etc/.honeycomb_api_key", "some fake value")
-
 	fakeConfig := map[string]any{
 		"OpenTelemetry": map[string]any{
 			"SamplePercent": options.SamplePercent,
-			"Endpoint":      "blackhole.test",
 			"Enabled":       true,
-			"APIKey":        map[string]string{"Path": "/etc/.honeycomb_api_key"},
 		},
 		"LogCallsByDefault": options.LogCallsByDefault,
 		"LogTracedCalls":    options.LogTracedCalls,
@@ -77,7 +72,6 @@ func NewSpanRecorderWithOptions(options Options) *SpanRecorder {
 		defer cancel()
 		trace.CloseTracer(fastCtx)
 
-		restoreSecrets()
 		restoreConfig()
 	}
 
@@ -171,7 +165,6 @@ func (sr *SpanRecorder) Ended() []map[string]any {
 // Disabled method disables the tracing test-infra and return cleanup function to be called after test finished.
 // The cleanup function resets the tracing secrets and configuration.
 func Disabled() (cleanup func()) {
-	cleanupSecrets := secretstest.Fake("/etc/.honeycomb_api_key", "some fake value")
 	cleanupCfg, err := env.FakeTestConfigWithError("trace.yaml", map[string]any{
 		"Otel": map[string]any{
 			"Enabled": false,
@@ -184,7 +177,7 @@ func Disabled() (cleanup func()) {
 		panic(err.Error())
 	}
 
-	cleanupAll := clean.Funcs{&cleanupSecrets, &cleanupCfg}
+	cleanupAll := clean.Funcs{&cleanupCfg}
 	return cleanupAll.All()
 }
 

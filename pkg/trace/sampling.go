@@ -8,7 +8,7 @@ package trace
 
 import (
 	"context"
-	"crypto/sha1" //nolint:gosec // Why: non-cryptographic hash kept for Honeycomb beeline compatibility
+	"crypto/sha1" //nolint:gosec // Why: non-cryptographic hash kept for beeline sampler compatibility
 	"encoding/binary"
 	"fmt"
 	"math"

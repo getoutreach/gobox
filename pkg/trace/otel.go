@@ -10,7 +10,6 @@ import (
 	"context"
 	"fmt"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -90,19 +89,16 @@ func (t *otelTracer) registerSpanProcessor(s sdktrace.SpanProcessor) {
 }
 
 func (t *otelTracer) initTracer(ctx context.Context, serviceName string) error {
-	var client otlptrace.Client
-
-	// We want to default to initialize and send traces through the OpenTelemetry collectors.
-	// But the fallthrough is to send to Honeycomb directly.
+	// Traces are exported through the OpenTelemetry collector. Without a
+	// collector endpoint, spans are still created and processed but not exported.
+	var exp *otlptrace.Exporter
 	if t.Otel.CollectorEndpoint != "" {
-		client = t.newOpentelemetryClient()
-	} else {
-		client = t.newHoneycombClient(ctx)
-	}
-
-	exp, err := otlptrace.New(ctx, client)
-	if err != nil {
-		log.Error(ctx, "Unable to start trace exporter", events.NewErrorInfo(err))
+		var err error
+		exp, err = otlptrace.New(ctx, t.newOpentelemetryClient())
+		if err != nil {
+			log.Error(ctx, "Unable to start trace exporter", events.NewErrorInfo(err))
+			exp = nil
+		}
 	}
 
 	r, err := resource.Merge(
@@ -117,7 +113,6 @@ func (t *otelTracer) initTracer(ctx context.Context, serviceName string) error {
 	}
 
 	tpOptions := []sdktrace.TracerProviderOption{
-		sdktrace.WithBatcher(exp),
 		sdktrace.WithResource(r),
 		// accepts sample rates as number of requests seen per request sampled
 		sdktrace.WithSampler(defaultSampler(sampleRate(t.Otel.SamplePercent))),
@@ -125,6 +120,10 @@ func (t *otelTracer) initTracer(ctx context.Context, serviceName string) error {
 			globalTags: t.GlobalTags,
 		}),
 		sdktrace.WithSpanProcessor(NewBaggageSpanProcessor(nil)),
+	}
+
+	if exp != nil {
+		tpOptions = append(tpOptions, sdktrace.WithBatcher(exp))
 	}
 
 	tp := sdktrace.NewTracerProvider(tpOptions...)
@@ -144,26 +143,6 @@ func (t *otelTracer) initTracer(ctx context.Context, serviceName string) error {
 	t.tracerProvider.Tracer("gobox")
 
 	return nil
-}
-
-// Initializes the otlptracegrpc client to send directly to Honeycomb.
-func (t *otelTracer) newHoneycombClient(ctx context.Context) otlptrace.Client {
-	key, err := t.Otel.APIKey.Data(ctx)
-	if err != nil {
-		log.Error(ctx, "Unable to fetch otel API key", events.NewErrorInfo(err))
-	}
-
-	headers := map[string]string{
-		"x-honeycomb-team":    strings.TrimSpace(string(key)),
-		"x-honeycomb-dataset": t.Otel.Dataset,
-	}
-
-	client := otlptracegrpc.NewClient(
-		otlptracegrpc.WithEndpoint(t.Otel.Endpoint+":443"),
-		otlptracegrpc.WithHeaders(headers),
-	)
-
-	return client
 }
 
 // Initializes the otlptracegrpc client to send to the OpenTelemetry collector running in k8s.
@@ -330,7 +309,7 @@ func (t *otelTracer) addInfo(ctx context.Context, args ...log.Marshaler) {
 
 // setError sets the error code and sends an error event. setting the code
 // will cause error spans to be called out specifically in the trace, and
-// will make the "errors" default view in honeycomb useful.
+// will make the "errors" view in tracing backends useful.
 func setError(span trace.Span, err error) {
 	span.SetStatus(codes.Error, err.Error())
 	span.RecordError(err)
@@ -436,8 +415,8 @@ func marshalToKeyValue(arg log.Marshaler) []attribute.KeyValue {
 		case time.Time:
 			// This is a compromise.  OTel seems to
 			// prefer UNIX epoch milliseconds, while
-			// Honeycomb says it accepts UNIX epoch
-			// seconds.  Honeycomb also has a function to
+			// some backends accept UNIX epoch
+			// seconds.  Some also have a function to
 			// convert RFC3339 timestamps to epoch.
 			//
 			// We figure RFC3339 is unambiguously a
